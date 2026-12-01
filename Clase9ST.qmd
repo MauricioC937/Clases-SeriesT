@@ -1,0 +1,153 @@
+---
+title: "Clase9ST"
+format: html
+editor: visual
+---
+
+```{r}
+library(fpp3)
+```
+
+```{r}
+augment(beer_fit)
+```
+
+```{r}
+autoplot(google_2015, Close) +
+  labs(
+    x = "Día de negociación",
+    y = "$US",
+    title = "Precios de cierre diarios de las acciones de Google en 2015"
+  )
+```
+
+```{r}
+# Error de innovación
+aug <- google_2015 |>
+  model(NAIVE(Close)) |>
+  augment()
+autoplot(aug, .innov) +
+  labs(
+    x = "Día de negociación",
+    y = "$US",
+    title = "Residuos del método ingenuo"
+  )
+```
+
+```{r}
+aug |>
+  ggplot(aes(x = .innov)) +
+  geom_histogram() +
+  labs(x = "Residuos", title = "Histograma de los residuos")
+```
+
+```{r}
+aug |>
+  ACF(.innov) |>
+  autoplot() +
+  labs(x = "retardo", y = "ACF", title = "Residuos del método ingenuo")
+```
+
+```{r}
+google_2015 |>
+  model(NAIVE(Close)) |>
+  gg_tsresiduals() +
+  labs(x = "Día de negociación", y = "Residuos de innovación")
+```
+
+```{r}
+aug |> features(.innov, box_pierce, lag = 10)
+```
+
+```{r}
+aug |> features(.innov, ljung_box, lag = 10)
+```
+
+```{r}
+fit <- google_2015 |> model(RW(Close ~ drift()))
+tidy(fit)
+```
+
+```{r}
+augment(fit) |> features(.innov, ljung_box, lag = 10)
+```
+
+## Base a10
+
+```{r}
+PBS |>
+  filter(ATC2 == "A10") |>
+  select(Month, Concession, Type, Cost) |>
+  summarise(TotalC = sum(Cost)) |>
+  mutate(Cost = TotalC / 1e6) -> a10
+```
+
+```{r}
+a10 %>% autoplot(Cost)
+```
+
+### Modelos para a10
+
+```{r}
+a10 |>
+  model(SNAIVE(Cost)) |>
+  gg_tsresiduals() +
+  labs(x = "Cost", y = "Residuos de innovación")
+```
+
+```{r}
+m1 <-  a10 |> model(SNAIVE(Cost ~ lag("2 month")))
+m1 |>forecast(h = "5 months") |>autoplot(a10)
+```
+
+```{r}
+a10 |>
+  model(RW(Cost ~ drift())) |>
+  gg_tsresiduals() +
+  labs(x = "Cost", y = "Residuos de innovación")
+```
+
+### Transformación de Box-Cox
+
+```{r}
+#Transformación de Box-Cox
+lambda <- a10 %>% features(Cost, features = guerrero) %>%pull(lambda_guerrero)
+lambda
+a10 %>%autoplot(box_cox(Cost, lambda))+labs(x = "Mes", y = "Cost")
+
+```
+
+```{r}
+a10_ <- a10 %>% mutate(boxCox=box_cox(Cost, lambda))
+```
+
+```{r}
+a10_|>
+  model(SNAIVE(boxCox)) |>
+  gg_tsresiduals() +
+  labs(x = "Cost", y = "Residuos de innovación")
+```
+
+```{r}
+z <- a10_|>
+  model(SNAIVE(boxCox))
+ augment(z)|> features(.innov, ljung_box, lag = 10)
+```
+
+```{r}
+a10_|>
+  model(TSLM(boxCox ~ trend()+ season())) |>
+  gg_tsresiduals() +
+  labs(x = "Cost", y = "Residuos de innovación")
+```
+
+```{r}
+z_ <- a10_|>
+  model(TSLM(boxCox ~ trend()+ season()))|>augment()
+mean(z_$.resid)
+
+z <- a10_|>
+  model(TSLM(boxCox ~ trend()+ season()))
+ augment(z)|> features(.innov, ljung_box, lag = 10)
+
+```
